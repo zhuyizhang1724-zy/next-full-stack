@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -22,107 +21,234 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+interface Todo {
+  id: number;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+}
+
 export default function Home() {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [newTitle, setNewTitle] = useState("");
+  const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const fetchTodos = async () => {
+    try {
+      const res = await fetch("/api/todos");
+      const data = await res.json();
+      setTodos(data);
+    } catch (err) {
+      console.error("获取 Todo 失败:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchTodos();
+  }, []);
+
+  const addTodo = async () => {
+    if (!newTitle.trim()) return;
+    setLoading(true);
+    try {
+      const res = await fetch("/api/todos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: newTitle.trim() }),
+      });
+      if (res.ok) {
+        setNewTitle("");
+        await fetchTodos();
+      }
+    } catch (err) {
+      console.error("添加 Todo 失败:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleTodo = async (todo: Todo) => {
+    try {
+      const res = await fetch(`/api/todos/${todo.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed: !todo.completed }),
+      });
+      if (res.ok) {
+        await fetchTodos();
+      }
+    } catch (err) {
+      console.error("更新 Todo 失败:", err);
+    }
+  };
+
+  const updateTodo = async () => {
+    if (!editingTodo || !editTitle.trim()) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/todos/${editingTodo.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: editTitle.trim() }),
+      });
+      if (res.ok) {
+        setEditingTodo(null);
+        setEditTitle("");
+        await fetchTodos();
+      }
+    } catch (err) {
+      console.error("更新 Todo 失败:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteTodo = async (id: number) => {
+    try {
+      const res = await fetch(`/api/todos/${id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        await fetchTodos();
+      }
+    } catch (err) {
+      console.error("删除 Todo 失败:", err);
+    }
+  };
+
+  const openEditDialog = (todo: Todo) => {
+    setEditingTodo(todo);
+    setEditTitle(todo.title);
+  };
 
   return (
     <div className="min-h-screen bg-background p-8">
-      <div className="mx-auto max-w-4xl space-y-8">
-        {/* 标题区域 */}
+      <div className="mx-auto max-w-2xl space-y-6">
+        {/* 标题 */}
         <div className="space-y-2 text-center">
-          <h1 className="text-4xl font-bold tracking-tight">shadcn/ui 组件展示</h1>
-          <p className="text-muted-foreground text-lg">
-            Next.js + Tailwind CSS + shadcn/ui 集成示例
+          <h1 className="text-3xl font-bold tracking-tight">TODO 清单</h1>
+          <p className="text-muted-foreground">
+            使用 Next.js + Drizzle + shadcn/ui 构建的增删查改示例
           </p>
         </div>
 
-        {/* Badge 展示 */}
-        <div className="flex flex-wrap justify-center gap-2">
-          <Badge>默认</Badge>
-          <Badge variant="secondary">次要</Badge>
-          <Badge variant="destructive">危险</Badge>
-          <Badge variant="outline">描边</Badge>
-        </div>
-
-        {/* 用户卡片 */}
+        {/* 添加 Todo */}
         <Card>
           <CardHeader>
-            <CardTitle>欢迎回来</CardTitle>
+            <CardTitle>新增任务</CardTitle>
+            <CardDescription>输入任务标题并点击添加</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2">
+              <Input
+                placeholder="请输入任务内容..."
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addTodo()}
+              />
+              <Button onClick={addTodo} disabled={loading || !newTitle.trim()}>
+                添加
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Todo 列表 */}
+        <Card>
+          <CardHeader>
+            <CardTitle>任务列表</CardTitle>
             <CardDescription>
-              这是使用 shadcn/ui Card 组件构建的示例卡片
+              共 {todos.length} 项任务，已完成 {todos.filter((t) => t.completed).length} 项
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium">
-                邮箱地址
-              </label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="请输入邮箱..."
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            {subscribed && (
-              <p className="text-sm text-green-600">
-                订阅成功！我们会将最新资讯发送到 {email}
+          <CardContent className="space-y-3">
+            {todos.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                暂无任务，添加一个吧！
               </p>
+            ) : (
+              todos.map((todo) => (
+                <div
+                  key={todo.id}
+                  className="flex items-center gap-3 rounded-lg border p-3"
+                >
+                  <input
+                    type="checkbox"
+                    checked={todo.completed}
+                    onChange={() => toggleTodo(todo)}
+                    className="h-4 w-4 cursor-pointer"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className={`font-medium ${
+                        todo.completed
+                          ? "line-through text-muted-foreground"
+                          : ""
+                      }`}
+                    >
+                      {todo.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(todo.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <Badge variant={todo.completed ? "secondary" : "default"}>
+                    {todo.completed ? "已完成" : "待办"}
+                  </Badge>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openEditDialog(todo)}
+                  >
+                    编辑
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => deleteTodo(todo.id)}
+                  >
+                    删除
+                  </Button>
+                </div>
+              ))
             )}
           </CardContent>
-          <CardFooter className="flex gap-2">
-            <Button onClick={() => setSubscribed(true)} disabled={!email}>
-              订阅
-            </Button>
-            <Button variant="outline" onClick={() => { setEmail(""); setSubscribed(false); }}>
-              重置
-            </Button>
-          </CardFooter>
         </Card>
 
-        {/* Dialog 弹窗示例 */}
-        <div className="flex justify-center">
-          <Dialog>
-            <DialogTrigger render={<Button variant="secondary">打开 Dialog 弹窗</Button>} />
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>确认操作</DialogTitle>
-                <DialogDescription>
-                  这是一个 Dialog 对话框组件示例。你可以在这里放置表单、提示信息或任何内容。
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <p className="text-sm text-muted-foreground">
-                  shadcn/ui 的 Dialog 基于 Radix UI 构建，提供了完整的无障碍支持。
-                </p>
-              </div>
-              <DialogFooter>
-                <Button variant="outline">取消</Button>
-                <Button>确认</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </div>
-
-        {/* 按钮变体展示 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Button 变体</CardTitle>
-            <CardDescription>
-              shadcn/ui 提供了多种按钮样式变体
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button>默认</Button>
-            <Button variant="secondary">次要</Button>
-            <Button variant="destructive">危险</Button>
-            <Button variant="outline">描边</Button>
-            <Button variant="ghost">幽灵</Button>
-            <Button variant="link">链接</Button>
-          </CardContent>
-        </Card>
+        {/* 编辑 Dialog */}
+        <Dialog
+          open={editingTodo !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditingTodo(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>编辑任务</DialogTitle>
+              <DialogDescription>
+                修改任务标题后点击保存
+              </DialogDescription>
+            </DialogHeader>
+            <div className="py-4">
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && updateTodo()}
+                placeholder="任务标题"
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingTodo(null)}>
+                取消
+              </Button>
+              <Button onClick={updateTodo} disabled={loading}>
+                保存
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
