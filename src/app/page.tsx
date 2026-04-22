@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,7 +19,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 
 interface Todo {
@@ -29,6 +29,7 @@ interface Todo {
 }
 
 export default function Home() {
+  const { data: session } = useSession();
   const [todos, setTodos] = useState<Todo[]>([]);
   const [newTitle, setNewTitle] = useState("");
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
@@ -126,6 +127,32 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-background p-8">
       <div className="mx-auto max-w-2xl space-y-6">
+        {/* 用户导航栏 */}
+        <div className="flex items-center justify-between rounded-lg border p-4">
+          <div className="flex items-center gap-3">
+            {session?.user?.image ? (
+              <img
+                src={session.user.image}
+                alt="avatar"
+                className="h-10 w-10 rounded-full"
+              />
+            ) : (
+              <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center text-sm font-bold">
+                {(session?.user?.name?.[0] || "U").toUpperCase()}
+              </div>
+            )}
+            <div>
+              <p className="font-medium">{session?.user?.name || "用户"}</p>
+              <p className="text-xs text-muted-foreground">
+                {session?.user?.email}
+              </p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => signOut({ callbackUrl: "/login" })}>
+            退出登录
+          </Button>
+        </div>
+
         {/* 标题 */}
         <div className="space-y-2 text-center">
           <h1 className="text-3xl font-bold tracking-tight">TODO 清单</h1>
