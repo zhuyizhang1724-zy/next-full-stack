@@ -39,6 +39,11 @@ export default function Home() {
   const fetchTodos = async () => {
     try {
       const res = await fetch("/api/todos");
+      if (res.status === 401) {
+        // 未授权，跳转到登录页
+        window.location.href = "/login";
+        return;
+      }
       const data = await res.json();
       setTodos(data);
     } catch (err) {
@@ -146,11 +151,21 @@ export default function Home() {
               <p className="text-xs text-muted-foreground">
                 {session?.user?.email}
               </p>
+              {(session?.user as any)?.username && (
+                <p className="text-xs text-muted-foreground">
+                  @{(session?.user as any)?.username}
+                </p>
+              )}
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={() => signOut({ callbackUrl: "/login" })}>
-            退出登录
-          </Button>
+          <div className="flex gap-2">
+            <Badge variant="outline">
+              用户 ID: {(session?.user as any)?.id || "N/A"}
+            </Badge>
+            <Button variant="outline" size="sm" onClick={() => signOut({ callbackUrl: "/login" })}>
+              退出登录
+            </Button>
+          </div>
         </div>
 
         {/* 标题 */}
